@@ -28,6 +28,8 @@ import {
 	sendBackgroundAction,
 	messengerDomain,
 	stripTrackingFromUrl,
+	isFacebookHome,
+	isFacebookAuthPath,
 } from './util';
 import {process as processEmojiUrl} from './emoji';
 import ensureOnline from './ensure-online';
@@ -508,7 +510,45 @@ function createMainWindow(): BrowserWindow {
 		return {action: 'allow'};
 	});
 
+	const useMessenger = !config.get('useWorkChat');
+	let lastHomeRedirect = 0;
+	const redirectFacebookHome = (url: string): boolean => {
+		if (!useMessenger || !isFacebookHome(new URL(url))) {
+			return false;
+		}
+
+		if (Date.now() - lastHomeRedirect >= 5000) {
+			lastHomeRedirect = Date.now();
+			webContents.loadURL('https://www.messenger.com/');
+		}
+
+		return true;
+	};
+
+	if (useMessenger) {
+		webContents.on('did-navigate', (_event, url) => {
+			redirectFacebookHome(url);
+		});
+		webContents.on('did-navigate-in-page', (_event, url, isMainFrame) => {
+			if (isMainFrame) {
+				redirectFacebookHome(url);
+			}
+		});
+		webContents.on('will-redirect', (event, url, _isInPlace, isMainFrame) => {
+			if (isMainFrame && isFacebookHome(new URL(url))) {
+				event.preventDefault();
+				redirectFacebookHome(url);
+			}
+		});
+	}
+
 	webContents.on('will-navigate', async (event, url) => {
+		if (isFacebookHome(new URL(url)) && useMessenger) {
+			event.preventDefault();
+			redirectFacebookHome(url);
+			return;
+		}
+
 		const isMessengerDotCom = (url: string): boolean => {
 			const {hostname} = new URL(url);
 			return hostname.endsWith('.messenger.com');
@@ -542,7 +582,7 @@ function createMainWindow(): BrowserWindow {
 			return false;
 		};
 
-		if (isMessengerDotCom(url) || isTwoFactorAuth(url) || isWorkChat(url)) {
+		if (isMessengerDotCom(url) || isTwoFactorAuth(url) || isWorkChat(url) || (useMessenger && isFacebookAuthPath(new URL(url)))) {
 			return;
 		}
 

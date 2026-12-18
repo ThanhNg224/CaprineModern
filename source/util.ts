@@ -96,3 +96,27 @@ const disableMenuItem = (menuItem: Electron.MenuItem, checked: boolean): void =>
 	menuItem.enabled = false;
 	menuItem.checked = checked;
 };
+
+const isFacebookHost = (hostname: string): boolean => hostname === 'facebook.com' || hostname.endsWith('.facebook.com');
+
+export function isFacebookHome(url: URL): boolean {
+	return (url.hostname === 'facebook.com' || url.hostname === 'www.facebook.com')
+		&& (url.pathname === '/' || url.pathname === '' || url.pathname === '/home.php');
+}
+
+const facebookAuthPaths = [
+	'/two_step_verification',
+	'/checkpoint',
+	'/login',
+	'/login.php',
+	'/device-based',
+	'/recover',
+	'/dialog',
+	'/privacy',
+	'/help',
+];
+
+export function isFacebookAuthPath(url: URL): boolean {
+	return isFacebookHost(url.hostname)
+		&& facebookAuthPaths.some(path => url.pathname === path || url.pathname.startsWith(`${path}/`));
+}
