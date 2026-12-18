@@ -30,6 +30,7 @@ import {
 	isFacebookHome,
 	isFacebookAuthPath,
 	isAllowedMessengerRedirect,
+	isDefaultHttps,
 	openExternalSafe,
 	parseUrl,
 } from './util';
@@ -479,7 +480,7 @@ function createMainWindow(): BrowserWindow {
 	});
 
 	const useMessenger = !config.get('useWorkChat');
-	const isMessengerMessages = (url: URL): boolean => url.protocol === 'https:'
+	const isMessengerMessages = (url: URL): boolean => isDefaultHttps(url)
 		&& (url.hostname === 'www.facebook.com' || url.hostname === 'facebook.com')
 		&& (url.pathname === '/messages' || url.pathname.startsWith('/messages/'));
 
@@ -492,7 +493,17 @@ function createMainWindow(): BrowserWindow {
 			const parsedUrl = parseUrl(url);
 			if (useMessenger && parsedUrl) {
 				if (isFacebookAuthPath(parsedUrl)) {
-					webContents.loadURL(url);
+					const {postBody} = details;
+					if (postBody) {
+						const boundary = postBody.boundary ? `; boundary=${postBody.boundary}` : '';
+						webContents.loadURL(url, {
+							postData: postBody.data,
+							extraHeaders: `Content-Type: ${postBody.contentType}${boundary}\n`,
+						});
+					} else {
+						webContents.loadURL(url);
+					}
+
 					return {action: 'deny'};
 				}
 
@@ -529,6 +540,19 @@ function createMainWindow(): BrowserWindow {
 	});
 
 	let lastHomeRedirect = 0;
+	let homeRedirects: number[] = [];
+	let hasCommitted = false;
+	const showRedirectError = (): void => {
+		if (!mainWindow.isVisible()) {
+			mainWindow.show();
+		}
+
+		if (!hasCommitted) {
+			const html = '<body style="font-family:sans-serif;text-align:center;margin-top:20vh"><h2>Could not complete the sign-in redirect</h2><p><a href="https://www.messenger.com/login/">Retry</a></p></body>';
+			mainWindow.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+		}
+	};
+
 	// Returns true only when the replacement load was issued (not throttled).
 	const redirectFacebookHome = (url: string): boolean => {
 		const parsedUrl = parseUrl(url);
@@ -540,13 +564,27 @@ function createMainWindow(): BrowserWindow {
 			return false;
 		}
 
-		lastHomeRedirect = Date.now();
+		// Stop replacing after 3 replacements within 60 s so a persistent loop can proceed.
+		const now = Date.now();
+		homeRedirects = homeRedirects.filter(time => now - time < 60_000);
+		if (homeRedirects.length >= 3) {
+			return false;
+		}
+
+		homeRedirects.push(now);
+		lastHomeRedirect = now;
 		webContents.loadURL('https://www.messenger.com/');
 		return true;
 	};
 
 	if (useMessenger) {
 		webContents.on('did-navigate', (_event, url) => {
+			hasCommitted = true;
+			const committed = parseUrl(url);
+			if (committed && !isFacebookHome(committed) && !committed.hostname.endsWith('messenger.com')) {
+				homeRedirects = [];
+			}
+
 			redirectFacebookHome(url);
 		});
 		webContents.on('did-navigate-in-page', (_event, url, isMainFrame) => {
@@ -562,6 +600,7 @@ function createMainWindow(): BrowserWindow {
 			const parsedUrl = parseUrl(url);
 			if (!parsedUrl || !isAllowedMessengerRedirect(parsedUrl)) {
 				event.preventDefault();
+				showRedirectError();
 				return;
 			}
 
@@ -586,7 +625,7 @@ function createMainWindow(): BrowserWindow {
 			return;
 		}
 
-		const isMessengerDotCom = (url: URL): boolean => url.protocol === 'https:' && url.hostname.endsWith('.messenger.com');
+		const isMessengerDotCom = (url: URL): boolean => isDefaultHttps(url) && (url.hostname === 'messenger.com' || url.hostname.endsWith('.messenger.com'));
 
 		const isTwoFactorAuth = (url: string): boolean => {
 			const twoFactorAuthURL = 'https://www.facebook.com/checkpoint';

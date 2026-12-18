@@ -115,15 +115,15 @@ const disableMenuItem = (menuItem: Electron.MenuItem, checked: boolean): void =>
 
 const isFacebookHost = (hostname: string): boolean => hostname === 'facebook.com' || hostname.endsWith('.facebook.com');
 
-const isHttpsDefaultPort = (url: URL): boolean => url.protocol === 'https:' && (url.port === '' || url.port === '443');
+export const isDefaultHttps = (url: URL): boolean => url.protocol === 'https:' && (url.port === '' || url.port === '443');
 
 export function isAllowedMessengerRedirect(url: URL): boolean {
-	return isHttpsDefaultPort(url)
+	return isDefaultHttps(url)
 		&& (['messenger.com', 'facebook.com'].some(domain => url.hostname === domain || url.hostname.endsWith(`.${domain}`)));
 }
 
 export function isFacebookHome(url: URL): boolean {
-	return isHttpsDefaultPort(url)
+	return isDefaultHttps(url)
 		&& (url.hostname === 'facebook.com' || url.hostname === 'www.facebook.com')
 		&& (url.pathname === '/' || url.pathname === '' || url.pathname === '/home.php');
 }
@@ -141,7 +141,7 @@ const facebookAuthPaths = [
 ];
 
 export function isFacebookAuthPath(url: URL): boolean {
-	return isHttpsDefaultPort(url)
+	return isDefaultHttps(url)
 		&& isFacebookHost(url.hostname)
 		&& facebookAuthPaths.some(path => url.pathname === path || url.pathname.startsWith(`${path}/`));
 }
