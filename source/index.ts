@@ -88,6 +88,9 @@ app.on('second-instance', () => {
 	}
 });
 
+// Lowers Chromium memory use (measured about -30 MB)
+app.commandLine.appendSwitch('enable-low-end-device-mode');
+
 // Preserves the window position when a display is removed and Caprine is moved to a different screen.
 app.on('ready', () => {
 	electronScreen.on('display-removed', () => {
@@ -220,7 +223,7 @@ function initRequestsFiltering(): void {
 
 		const callRingtoneHash = '2NAu/QVqg211BbktgY5GkA==';
 		callback({
-			cancel: responseHeaders['content-md5'][0] === callRingtoneHash,
+			cancel: responseHeaders['content-md5']?.[0] === callRingtoneHash,
 		});
 	});
 }
