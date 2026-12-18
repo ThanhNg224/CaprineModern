@@ -1,8 +1,6 @@
 import process from 'node:process';
 import {ipcRenderer as ipc} from 'electron-better-ipc';
-import {is} from 'electron-util';
 import elementReady from 'element-ready';
-import {nativeTheme} from '@electron/remote';
 import selectors from './browser/selectors';
 import {toggleVideoAutoplay} from './autoplay';
 import {sendConversationList} from './browser/conversation-list';
@@ -293,16 +291,17 @@ ipc.answerMain('reload', () => {
 	location.reload();
 });
 
+// Mirrors the main process `shouldUseDarkColors`, updated by `setTheme()`
+let shouldUseDarkColors = false;
+
 async function setTheme(): Promise<void> {
-	type ThemeSource = typeof nativeTheme.themeSource;
-	const theme = await ipc.callMain<undefined, ThemeSource>('get-config-theme');
-	nativeTheme.themeSource = theme;
+	shouldUseDarkColors = await ipc.callMain<undefined, boolean>('apply-theme');
 	setThemeElement(document.documentElement);
 	updateVibrancy();
 }
 
 function setThemeElement(element: HTMLElement): void {
-	const useDarkColors = Boolean(nativeTheme.shouldUseDarkColors);
+	const useDarkColors = shouldUseDarkColors;
 	element.classList.toggle('dark-mode', useDarkColors);
 	element.classList.toggle('light-mode', !useDarkColors);
 	element.classList.toggle('__fb-dark-mode', useDarkColors);
@@ -331,7 +330,7 @@ async function observeTheme(): Promise<void> {
 			return classList.contains('dark-mode') && classList.contains('__fb-dark-mode');
 		});
 		// If config and class list don't match, update class list
-		if (nativeTheme.shouldUseDarkColors !== isDark) {
+		if (shouldUseDarkColors !== isDark) {
 			setTheme();
 		}
 	});
@@ -345,7 +344,7 @@ async function observeTheme(): Promise<void> {
 			for (const newNode of nodeRecord.addedNodes) {
 				const {classList} = (newNode as HTMLElement);
 				const isLight = classList.contains('light-mode') || classList.contains('__fb-light-mode');
-				if (nativeTheme.shouldUseDarkColors === isLight) {
+				if (shouldUseDarkColors === isLight) {
 					setThemeElement(newNode as HTMLElement);
 				}
 			}
@@ -368,7 +367,7 @@ async function setPrivateMode(): Promise<void> {
 	const privateMode = await ipc.callMain<undefined, boolean>('get-config-privateMode');
 	document.documentElement.classList.toggle('private-mode', privateMode);
 
-	if (is.macos) {
+	if (process.platform === 'darwin') {
 		sendConversationList();
 	}
 }
@@ -473,12 +472,12 @@ ipc.answerMain('render-overlay-icon', (messageCount: number): {data: string; tex
 ipc.answerMain('render-native-emoji', (emoji: string): string => {
 	const canvas = document.createElement('canvas');
 	const context = canvas.getContext('2d')!;
-	const systemFont = is.linux ? 'emoji, system-ui' : 'system-ui';
+	const systemFont = process.platform === 'linux' ? 'emoji, system-ui' : 'system-ui';
 	canvas.width = 256;
 	canvas.height = 256;
 	context.textAlign = 'center';
 	context.textBaseline = 'middle';
-	if (is.macos) {
+	if (process.platform === 'darwin') {
 		context.font = `256px ${systemFont}`;
 		context.fillText(emoji, 128, 154);
 	} else {
@@ -747,7 +746,7 @@ async function observeThemeBugs(): Promise<void> {
 			.filter(record => record.addedNodes.length > 0 || record.removedNodes.length > 0);
 
 		if (newNodes) {
-			removeThemeClasses(Boolean(nativeTheme.shouldUseDarkColors));
+			removeThemeClasses(shouldUseDarkColors);
 		}
 	});
 
@@ -774,7 +773,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 	updateSidebar();
 
 	// Activate Dark Mode if it was set before quitting
-	setTheme();
+	await setTheme();
 	// Observe for dark mode changes
 	observeTheme();
 
@@ -782,13 +781,13 @@ document.addEventListener('DOMContentLoaded', async () => {
 	setPrivateMode();
 
 	// Configure do not disturb
-	if (is.macos) {
+	if (process.platform === 'darwin') {
 		await updateDoNotDisturb();
 	}
 
 	// Prevent flash of white on startup when in dark mode
 	// TODO: find a CSS-only solution
-	if (!is.macos && nativeTheme.shouldUseDarkColors) {
+	if (process.platform !== 'darwin' && shouldUseDarkColors) {
 		document.documentElement.style.backgroundColor = '#1e1e1e';
 	}
 
@@ -840,7 +839,7 @@ window.addEventListener('focus', () => {
 // so this needs to be done the old-school way
 document.addEventListener('keydown', async event => {
 	// The `!event.altKey` part is a workaround for https://github.com/electron/electron/issues/13895
-	const combineKey = is.macos ? event.metaKey : event.ctrlKey && !event.altKey;
+	const combineKey = process.platform === 'darwin' ? event.metaKey : event.ctrlKey && !event.altKey;
 
 	if (!combineKey) {
 		return;

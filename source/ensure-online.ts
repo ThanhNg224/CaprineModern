@@ -1,6 +1,5 @@
-import {app, dialog} from 'electron';
-import isOnline from 'is-online';
-import pWaitFor from 'p-wait-for';
+import {setTimeout as delay} from 'node:timers/promises';
+import {app, dialog, net} from 'electron';
 
 function showWaitDialog(): void {
 	const buttonIndex = dialog.showMessageBoxSync({
@@ -20,10 +19,16 @@ function showWaitDialog(): void {
 }
 
 export default async (): Promise<void> => {
-	if (!(await isOnline())) {
+	await app.whenReady();
+
+	if (!net.isOnline()) {
 		const connectivityTimeout = setTimeout(showWaitDialog, 15_000);
 
-		await pWaitFor(isOnline, {interval: 1000});
+		while (!net.isOnline()) {
+			// eslint-disable-next-line no-await-in-loop
+			await delay(1000);
+		}
+
 		clearTimeout(connectivityTimeout);
 	}
 };

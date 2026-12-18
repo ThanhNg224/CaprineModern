@@ -104,7 +104,7 @@ async function updateBadge(messageCount: number): Promise<void> {
 			&& config.get('bounceDockOnMessage')
 			&& previousMessageCount !== messageCount
 		) {
-			app.dock.bounce('informational');
+			app.dock?.bounce('informational');
 			previousMessageCount = messageCount;
 		}
 	}
@@ -274,14 +274,12 @@ function createMainWindow(): BrowserWindow {
 		webPreferences: {
 			preload: path.join(__dirname, 'browser.js'),
 			contextIsolation: true,
-			nodeIntegration: true,
+			// The preload script requires npm modules, so it cannot run sandboxed.
+			sandbox: false,
 			spellcheck: config.get('isSpellCheckerEnabled'),
 			plugins: true,
 		},
 	});
-
-	require('@electron/remote/main').initialize();
-	require('@electron/remote/main').enable(win.webContents);
 
 	setUserLocale();
 	initRequestsFiltering();
@@ -378,11 +376,11 @@ function createMainWindow(): BrowserWindow {
 		};
 
 		dockMenu = Menu.buildFromTemplate([firstItem]);
-		app.dock.setMenu(dockMenu);
+		app.dock?.setMenu(dockMenu);
 
 		// Dock icon is hidden initially on macOS
 		if (config.get('showDockIcon')) {
-			app.dock.show();
+			app.dock?.show();
 		}
 
 		ipc.once('conversations', () => {
@@ -405,7 +403,7 @@ function createMainWindow(): BrowserWindow {
 				},
 			}));
 
-			app.dock.setMenu(Menu.buildFromTemplate([firstItem, {type: 'separator'}, ...items]));
+			app.dock?.setMenu(Menu.buildFromTemplate([firstItem, {type: 'separator'}, ...items]));
 		});
 	}
 
@@ -444,7 +442,7 @@ function createMainWindow(): BrowserWindow {
 			webContents.insertCSS(readFileSync(path.join(app.getPath('userData'), 'custom.css'), 'utf8'));
 		}
 
-		if (config.get('launchMinimized') || app.getLoginItemSettings().wasOpenedAsHidden) {
+		if (config.get('launchMinimized')) {
 			mainWindow.hide();
 			tray.create(mainWindow);
 		} else {
@@ -650,11 +648,12 @@ ipc.answerRenderer(
 	},
 );
 
-type ThemeSource = typeof nativeTheme.themeSource;
-
 ipc.answerRenderer<undefined, StoreType['useWorkChat']>('get-config-useWorkChat', async () => config.get('useWorkChat'));
 ipc.answerRenderer<undefined, StoreType['showMessageButtons']>('get-config-showMessageButtons', async () => config.get('showMessageButtons'));
-ipc.answerRenderer<undefined, ThemeSource>('get-config-theme', async () => config.get('theme'));
+ipc.answerRenderer<undefined, boolean>('apply-theme', async () => {
+	nativeTheme.themeSource = config.get('theme');
+	return nativeTheme.shouldUseDarkColors;
+});
 ipc.answerRenderer<undefined, StoreType['privateMode']>('get-config-privateMode', async () => config.get('privateMode'));
 ipc.answerRenderer<undefined, StoreType['vibrancy']>('get-config-vibrancy', async () => config.get('vibrancy'));
 ipc.answerRenderer<undefined, StoreType['sidebar']>('get-config-sidebar', async () => config.get('sidebar'));

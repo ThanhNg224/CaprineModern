@@ -381,7 +381,6 @@ Press Command/Ctrl+R in Caprine to see your changes.
 			click(menuItem) {
 				app.setLoginItemSettings({
 					openAtLogin: menuItem.checked,
-					openAsHidden: menuItem.checked,
 				});
 			},
 		},

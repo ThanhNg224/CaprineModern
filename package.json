@@ -15,7 +15,7 @@
 		"node": ">=16"
 	},
 	"scripts": {
-		"postinstall": "patch-package && electron-builder install-app-deps",
+		"postinstall": "electron-builder install-app-deps",
 		"lint:xo": "xo",
 		"lint:stylelint": "stylelint \"css/**/*.css\"",
 		"lint": "npm run lint:xo && npm run lint:stylelint",
@@ -29,7 +29,6 @@
 		"release": "np --no-publish"
 	},
 	"dependencies": {
-		"@electron/remote": "^2.1.2",
 		"@sindresorhus/do-not-disturb": "^1.1.0",
 		"electron-better-ipc": "^2.0.1",
 		"electron-context-menu": "^3.6.1",
@@ -40,11 +39,7 @@
 		"electron-util": "^0.17.2",
 		"element-ready": "^5.0.0",
 		"facebook-locales": "^1.0.916",
-		"is-online": "^9.0.1",
-		"json-schema-typed": "^8.0.1",
-		"lodash": "^4.17.21",
-		"npm-check-updates": "^16.14.15",
-		"p-wait-for": "^3.2.0"
+		"lodash": "^4.17.21"
 	},
 	"devDependencies": {
 		"@sindresorhus/tsconfig": "^0.7.0",
@@ -52,14 +47,13 @@
 		"@types/facebook-locales": "^1.0.2",
 		"@types/lodash": "^4.14.202",
 		"del-cli": "^5.1.0",
-		"electron": "^29.0.1",
-		"electron-builder": "^24.12.0",
+		"electron": "^45.8.2",
+		"electron-builder": "^26.18.0",
 		"husky": "^9.0.11",
 		"np": "^9.2.0",
-		"patch-package": "^8.0.0",
 		"stylelint": "^14.10.0",
 		"stylelint-config-xo": "^0.22.0",
-		"typescript": "^5.3.3",
+		"typescript": "^5.9.3",
 		"xo": "^0.57.0"
 	},
 	"xo": {
