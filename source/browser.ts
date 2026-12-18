@@ -839,15 +839,22 @@ document.addEventListener('keydown', async event => {
 });
 
 // Pass events sent via `window.postMessage` on to the main process
-window.addEventListener('message', async ({data: {type, data}}) => {
+window.addEventListener('message', async event => {
+	// Only accept messages posted by this page's own window (the notification shim).
+	if (event.source !== window || event.origin !== window.location.origin || typeof event.data !== 'object' || event.data === null) {
+		return;
+	}
+
+	const {type, data} = event.data;
+
 	if (type === 'notification') {
 		showNotification(data as NotificationEvent);
 	}
 
-	if (type === 'notification-reply') {
-		await sendReply(data.reply as string);
+	if (type === 'notification-reply' && typeof data?.reply === 'string') {
+		await sendReply(data.reply);
 
-		if (data.previousConversation) {
+		if (Number.isInteger(data.previousConversation) && data.previousConversation > 0) {
 			await selectConversation(data.previousConversation as number);
 		}
 	}

@@ -416,6 +416,11 @@ function createMainWindow(): BrowserWindow {
 	const {webContents} = mainWindow;
 
 	webContents.on('dom-ready', async () => {
+		// Local notice pages (load failure, blocked redirect) must not rerun the app setup or window presentation.
+		if (webContents.getURL().startsWith('data:')) {
+			return;
+		}
+
 		// Set window title to Caprine
 		mainWindow.setTitle(app.name);
 
@@ -545,16 +550,55 @@ function createMainWindow(): BrowserWindow {
 	let lastHomeRedirect = 0;
 	let homeRedirects: number[] = [];
 	let hasCommitted = false;
+	let retryTimer: NodeJS.Timeout | undefined;
+	let showingRecovery = false;
 	const showRedirectError = (): void => {
+		clearTimeout(retryTimer);
 		if (!mainWindow.isVisible()) {
 			mainWindow.show();
 		}
 
-		if (!hasCommitted) {
+		if (!hasCommitted || showingRecovery) {
+			showingRecovery = false;
 			const html = '<body style="font-family:sans-serif;text-align:center;margin-top:20vh"><h2>Could not complete the sign-in redirect</h2><p><a href="https://www.messenger.com/login/">Retry</a></p></body>';
 			mainWindow.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
 		}
 	};
+
+	// Recover from failed main-frame loads (offline, DNS, timeouts): show a notice and retry.
+	webContents.on('did-fail-load', (_event, errorCode, _description, failedUrl, isMainFrame) => {
+		const failed = parseUrl(failedUrl);
+		// -3 is ERR_ABORTED, which happens on normal redirects and cancelled navigations.
+		// Only retry destinations the app itself is allowed to navigate to (programmatic loads skip will-navigate).
+		if (
+			!isMainFrame
+			|| errorCode === -3
+			|| !failed
+			|| failed.protocol !== 'https:'
+			|| !(useMessenger ? isAllowedMessengerRedirect(failed) : /(^|\.)(facebook|workplace)\.com$/.test(failed.hostname))
+		) {
+			return;
+		}
+
+		// The window starts hidden and is normally shown after the first successful load.
+		if (!hasCommitted && !config.get('launchMinimized') && !mainWindow.isVisible()) {
+			mainWindow.show();
+		}
+
+		const html = '<body style="font-family:sans-serif;text-align:center;margin-top:20vh"><h2>Cannot connect</h2><p>Check your internet connection. Retrying…</p></body>';
+		showingRecovery = true;
+		clearTimeout(retryTimer);
+		mainWindow.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+		retryTimer = setTimeout(() => {
+			mainWindow.loadURL(failedUrl);
+		}, 10_000);
+	});
+	webContents.on('did-navigate', (_event, url) => {
+		if (!url.startsWith('data:')) {
+			clearTimeout(retryTimer);
+			showingRecovery = false;
+		}
+	});
 
 	// Returns true only when the replacement load was issued (not throttled).
 	const redirectFacebookHome = (url: string): boolean => {
@@ -582,6 +626,10 @@ function createMainWindow(): BrowserWindow {
 
 	if (useMessenger) {
 		webContents.on('did-navigate', (_event, url) => {
+			if (url.startsWith('data:')) {
+				return;
+			}
+
 			hasCommitted = true;
 			const committed = parseUrl(url);
 			if (committed && !isFacebookHome(committed) && !committed.hostname.endsWith('messenger.com')) {
