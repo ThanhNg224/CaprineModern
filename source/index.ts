@@ -5,7 +5,6 @@ import {
 	nativeImage,
 	screen as electronScreen,
 	session,
-	shell,
 	BrowserWindow,
 	Menu,
 	Notification,
@@ -30,6 +29,9 @@ import {
 	stripTrackingFromUrl,
 	isFacebookHome,
 	isFacebookAuthPath,
+	isAllowedMessengerRedirect,
+	openExternalSafe,
+	parseUrl,
 } from './util';
 import {process as processEmojiUrl} from './emoji';
 import ensureOnline from './ensure-online';
@@ -285,7 +287,7 @@ function createMainWindow(): BrowserWindow {
 	darkMode.onChange(() => {
 		if (darkMode.isEnabled !== previousDarkMode) {
 			previousDarkMode = darkMode.isEnabled;
-			win.webContents.send('set-theme');
+			ipc.callRenderer(win, 'set-theme');
 		}
 	});
 
@@ -476,32 +478,48 @@ function createMainWindow(): BrowserWindow {
 		}
 	});
 
+	const useMessenger = !config.get('useWorkChat');
+	const isMessengerMessages = (url: URL): boolean => url.protocol === 'https:'
+		&& (url.hostname === 'www.facebook.com' || url.hostname === 'facebook.com')
+		&& (url.pathname === '/messages' || url.pathname.startsWith('/messages/'));
+
 	webContents.setWindowOpenHandler(details => {
-		if (details.disposition === 'foreground-tab' || details.disposition === 'background-tab') {
+		const isBlank = details.url === 'about:blank' || details.url === 'about:blank#blocked';
+		const isTab = details.disposition === 'foreground-tab' || details.disposition === 'background-tab';
+
+		if (isTab || (details.disposition === 'new-window' && !isBlank)) {
 			const url = stripTrackingFromUrl(details.url);
-			shell.openExternal(url);
+			const parsedUrl = parseUrl(url);
+			if (useMessenger && parsedUrl) {
+				if (isFacebookAuthPath(parsedUrl)) {
+					webContents.loadURL(url);
+					return {action: 'deny'};
+				}
+
+				if (isFacebookHome(parsedUrl)) {
+					webContents.loadURL('https://www.messenger.com/');
+					return {action: 'deny'};
+				}
+			}
+
+			openExternalSafe(url);
 			return {action: 'deny'};
 		}
 
 		if (details.disposition === 'new-window') {
-			if (details.url === 'about:blank' || details.url === 'about:blank#blocked') {
-				if (details.frameName !== 'about:blank') {
-					// Voice/video call popup
-					return {
-						action: 'allow',
-						overrideBrowserWindowOptions: {
-							show: true,
-							titleBarStyle: 'default',
-							webPreferences: {
-								nodeIntegration: false,
-								preload: path.join(__dirname, 'browser-call.js'),
-							},
+			if (details.frameName !== 'about:blank') {
+				// Voice/video call popup
+				return {
+					action: 'allow',
+					overrideBrowserWindowOptions: {
+						show: true,
+						titleBarStyle: 'default',
+						webPreferences: {
+							nodeIntegration: false,
+							preload: path.join(__dirname, 'browser-call.js'),
 						},
-					};
-				}
-			} else {
-				const url = stripTrackingFromUrl(details.url);
-				shell.openExternal(url);
+					},
+				};
 			}
 
 			return {action: 'deny'};
@@ -510,18 +528,20 @@ function createMainWindow(): BrowserWindow {
 		return {action: 'allow'};
 	});
 
-	const useMessenger = !config.get('useWorkChat');
 	let lastHomeRedirect = 0;
+	// Returns true only when the replacement load was issued (not throttled).
 	const redirectFacebookHome = (url: string): boolean => {
-		if (!useMessenger || !isFacebookHome(new URL(url))) {
+		const parsedUrl = parseUrl(url);
+		if (!useMessenger || !parsedUrl || !isFacebookHome(parsedUrl)) {
 			return false;
 		}
 
-		if (Date.now() - lastHomeRedirect >= 5000) {
-			lastHomeRedirect = Date.now();
-			webContents.loadURL('https://www.messenger.com/');
+		if (Date.now() - lastHomeRedirect < 5000) {
+			return false;
 		}
 
+		lastHomeRedirect = Date.now();
+		webContents.loadURL('https://www.messenger.com/');
 		return true;
 	};
 
@@ -535,32 +555,50 @@ function createMainWindow(): BrowserWindow {
 			}
 		});
 		webContents.on('will-redirect', (event, url, _isInPlace, isMainFrame) => {
-			if (isMainFrame && isFacebookHome(new URL(url))) {
+			if (!isMainFrame) {
+				return;
+			}
+
+			const parsedUrl = parseUrl(url);
+			if (!parsedUrl || !isAllowedMessengerRedirect(parsedUrl)) {
 				event.preventDefault();
-				redirectFacebookHome(url);
+				return;
+			}
+
+			if (isFacebookHome(parsedUrl) && redirectFacebookHome(url)) {
+				event.preventDefault();
 			}
 		});
 	}
 
 	webContents.on('will-navigate', async (event, url) => {
-		if (isFacebookHome(new URL(url)) && useMessenger) {
+		const parsedUrl = parseUrl(url);
+		if (!parsedUrl) {
 			event.preventDefault();
-			redirectFacebookHome(url);
 			return;
 		}
 
-		const isMessengerDotCom = (url: string): boolean => {
-			const {hostname} = new URL(url);
-			return hostname.endsWith('.messenger.com');
-		};
+		if (useMessenger && isFacebookHome(parsedUrl)) {
+			if (redirectFacebookHome(url)) {
+				event.preventDefault();
+			}
+
+			return;
+		}
+
+		const isMessengerDotCom = (url: URL): boolean => url.protocol === 'https:' && url.hostname.endsWith('.messenger.com');
 
 		const isTwoFactorAuth = (url: string): boolean => {
 			const twoFactorAuthURL = 'https://www.facebook.com/checkpoint';
 			return url.startsWith(twoFactorAuthURL);
 		};
 
-		const isWorkChat = (url: string): boolean => {
-			const {hostname, pathname} = new URL(url);
+		const isWorkChat = (url: URL): boolean => {
+			if (!config.get('useWorkChat')) {
+				return false;
+			}
+
+			const {hostname, pathname} = url;
 
 			if (hostname === 'work.facebook.com' || hostname === 'work.workplace.com') {
 				return true;
@@ -582,12 +620,12 @@ function createMainWindow(): BrowserWindow {
 			return false;
 		};
 
-		if (isMessengerDotCom(url) || isTwoFactorAuth(url) || isWorkChat(url) || (useMessenger && isFacebookAuthPath(new URL(url)))) {
+		if (isMessengerDotCom(parsedUrl) || isTwoFactorAuth(url) || isWorkChat(parsedUrl) || (useMessenger && (isFacebookAuthPath(parsedUrl) || isMessengerMessages(parsedUrl)))) {
 			return;
 		}
 
 		event.preventDefault();
-		await shell.openExternal(url);
+		await openExternalSafe(url);
 	});
 })();
 

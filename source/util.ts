@@ -3,6 +3,7 @@ import {
 	BrowserWindow,
 	dialog,
 	Menu,
+	shell,
 } from 'electron';
 import {ipcMain} from 'electron-better-ipc';
 import {is} from 'electron-util';
@@ -54,10 +55,25 @@ export const messengerDomain = config.get('useWorkChat') ? 'facebook.com' : 'mes
 export function stripTrackingFromUrl(url: string): string {
 	const trackingUrlPrefix = `https://l.${messengerDomain}/l.php`;
 	if (url.startsWith(trackingUrlPrefix)) {
-		url = new URL(url).searchParams.get('u')!;
+		return new URL(url).searchParams.get('u') ?? '';
 	}
 
 	return url;
+}
+
+export function parseUrl(url: string): URL | undefined {
+	try {
+		return new URL(url);
+	} catch {
+		return undefined;
+	}
+}
+
+export async function openExternalSafe(url: string): Promise<void> {
+	const parsed = parseUrl(url);
+	if (parsed && ['https:', 'http:', 'mailto:'].includes(parsed.protocol)) {
+		await shell.openExternal(parsed.href);
+	}
 }
 
 export const toggleTrayIcon = (): void => {
@@ -99,8 +115,16 @@ const disableMenuItem = (menuItem: Electron.MenuItem, checked: boolean): void =>
 
 const isFacebookHost = (hostname: string): boolean => hostname === 'facebook.com' || hostname.endsWith('.facebook.com');
 
+const isHttpsDefaultPort = (url: URL): boolean => url.protocol === 'https:' && (url.port === '' || url.port === '443');
+
+export function isAllowedMessengerRedirect(url: URL): boolean {
+	return isHttpsDefaultPort(url)
+		&& (['messenger.com', 'facebook.com'].some(domain => url.hostname === domain || url.hostname.endsWith(`.${domain}`)));
+}
+
 export function isFacebookHome(url: URL): boolean {
-	return (url.hostname === 'facebook.com' || url.hostname === 'www.facebook.com')
+	return isHttpsDefaultPort(url)
+		&& (url.hostname === 'facebook.com' || url.hostname === 'www.facebook.com')
 		&& (url.pathname === '/' || url.pathname === '' || url.pathname === '/home.php');
 }
 
@@ -117,6 +141,7 @@ const facebookAuthPaths = [
 ];
 
 export function isFacebookAuthPath(url: URL): boolean {
-	return isFacebookHost(url.hostname)
+	return isHttpsDefaultPort(url)
+		&& isFacebookHost(url.hostname)
 		&& facebookAuthPaths.some(path => url.pathname === path || url.pathname.startsWith(`${path}/`));
 }
