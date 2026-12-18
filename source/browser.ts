@@ -801,20 +801,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 	observeThemeBugs();
 });
 
-// Handle title bar double-click.
-window.addEventListener('dblclick', (event: Event) => {
-	const target = event.target as HTMLElement;
-	const titleBar = target.closest('._36ic._5l-3,._5742,._6-xk,._673w');
-
-	if (!titleBar) {
-		return;
-	}
-
-	ipc.callMain('titlebar-doubleclick');
-}, {
-	passive: true,
-});
-
 window.addEventListener('load', async () => {
 	if (location.pathname.startsWith('/login')) {
 		const keepMeSignedInCheckbox = document.querySelector<HTMLInputElement>('[id^="u_0_0"]')!;

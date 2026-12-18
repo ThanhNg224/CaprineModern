@@ -10,7 +10,6 @@ import {
 	Menu,
 	Notification,
 	MenuItemConstructorOptions,
-	systemPreferences,
 	nativeTheme,
 } from 'electron';
 import {ipcMain as ipc} from 'electron-better-ipc';
@@ -265,11 +264,7 @@ function createMainWindow(): BrowserWindow {
 		minWidth: 400,
 		minHeight: 200,
 		alwaysOnTop: config.get('alwaysOnTop'),
-		titleBarStyle: 'hiddenInset',
-		trafficLightPosition: {
-			x: 80,
-			y: 20,
-		},
+		titleBarStyle: 'default',
 		autoHideMenuBar: config.get('autoHideMenuBar'),
 		webPreferences: {
 			preload: path.join(__dirname, 'browser.js'),
@@ -291,10 +286,6 @@ function createMainWindow(): BrowserWindow {
 			win.webContents.send('set-theme');
 		}
 	});
-
-	if (is.macos) {
-		win.setSheetOffset(40);
-	}
 
 	win.loadURL(mainURL);
 
@@ -566,28 +557,6 @@ if (is.macos) {
 		mainWindow.setVibrancy('sidebar');
 	});
 }
-
-function toggleMaximized(): void {
-	if (mainWindow.isMaximized()) {
-		mainWindow.unmaximize();
-	} else {
-		mainWindow.maximize();
-	}
-}
-
-ipc.answerRenderer('titlebar-doubleclick', () => {
-	if (is.macos) {
-		const doubleClickAction = systemPreferences.getUserDefault('AppleActionOnDoubleClick', 'string');
-
-		if (doubleClickAction === 'Minimize') {
-			mainWindow.minimize();
-		} else if (doubleClickAction === 'Maximize') {
-			toggleMaximized();
-		}
-	} else {
-		toggleMaximized();
-	}
-});
 
 app.on('activate', () => {
 	if (mainWindow) {
