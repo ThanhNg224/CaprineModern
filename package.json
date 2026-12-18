@@ -1,6 +1,6 @@
 {
-	"name": "caprine",
-	"productName": "Caprine",
+	"name": "caprinemodern",
+	"productName": "CaprineModern",
 	"version": "2.61.0",
 	"description": "Elegant Facebook Messenger desktop app",
 	"license": "MIT",
@@ -37,7 +37,6 @@
 		"electron-dl": "^3.5.2",
 		"electron-localshortcut": "^3.2.1",
 		"electron-store": "^8.1.0",
-		"electron-updater": "^6.1.8",
 		"electron-util": "^0.17.2",
 		"element-ready": "^5.0.0",
 		"facebook-locales": "^1.0.916",
@@ -114,11 +113,10 @@
 		"asarUnpack": [
 			"static/Icon.png"
 		],
-		"appId": "com.sindresorhus.caprine",
+		"appId": "com.thanhng.caprinemodern",
 		"mac": {
 			"category": "public.app-category.social-networking",
 			"icon": "build/icon.icns",
-			"electronUpdaterCompatibility": ">=4.5.2",
 			"darkModeSupport": true,
 			"target": {
 				"target": "default",
@@ -163,17 +161,6 @@
 				"default",
 				"camera",
 				"removable-media"
-			],
-			"publish": [
-				{
-					"provider": "github"
-				},
-				{
-					"provider": "snapStore",
-					"channels": [
-						"stable"
-					]
-				}
 			]
 		},
 		"win": {
@@ -184,7 +171,8 @@
 			"oneClick": false,
 			"perMachine": false,
 			"allowToChangeInstallationDirectory": true
-		}
+		},
+		"publish": null
 	},
 	"husky": {
 		"hooks": {

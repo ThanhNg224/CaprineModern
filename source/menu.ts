@@ -405,14 +405,6 @@ Press Command/Ctrl+R in Caprine to see your changes.
 			},
 		},
 		{
-			label: 'Automatic Updates',
-			type: 'checkbox',
-			checked: config.get('autoUpdate'),
-			click() {
-				config.set('autoUpdate', !config.get('autoUpdate'));
-			},
-		},
-		{
 			/* TODO: Fix notifications */
 			label: 'Flash Window on Message',
 			type: 'checkbox',

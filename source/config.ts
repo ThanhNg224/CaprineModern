@@ -181,7 +181,7 @@ const schema: Store.Schema<StoreType> = {
 	},
 	autoUpdate: {
 		type: 'boolean',
-		default: true,
+		default: false,
 	},
 	notificationsMuted: {
 		type: 'boolean',
